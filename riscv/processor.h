@@ -21,6 +21,9 @@
 #define FIRST_HPMCOUNTER 3
 #define N_HPMCOUNTERS 29
 
+// Cosim Specific
+#define NMI_INTERRUPT_NUM 31
+
 class processor_t;
 class mmu_t;
 typedef reg_t (*insn_func_t)(processor_t*, insn_t, reg_t);
@@ -205,18 +208,25 @@ struct state_t
       STEP_STEPPED
   } single_step;
 
+  // Cosim Specific
+  bool nmi;
+  bool nmi_int;
+
+
   commit_log_reg_t log_reg_write;
   commit_log_mem_t log_mem_read;
   commit_log_mem_t log_mem_write;
   reg_t last_inst_priv;
   int last_inst_xlen;
   int last_inst_flen;
-
   elp_t elp;
 
   bool critical_error;
 
- private:
+  // Cosim Specific
+  reg_t last_inst_pc;
+
+private:
   void csr_init(processor_t* const proc, reg_t max_isa);
 };
 
@@ -386,7 +396,18 @@ private:
   std::vector<insn_desc_t> custom_instructions;
   std::unordered_map<reg_t,uint64_t> pc_histogram;
 
-  void take_pending_interrupt() { take_interrupt(state.mip->read() & state.mie->read()); }
+  void take_pending_interrupt() {
+    if (!state.debug_mode && state.nmi) {
+      state.nmi = false;
+      throw trap_t(((reg_t)1 << (get_isa().get_max_xlen()-1)) | NMI_INTERRUPT_NUM);
+    }
+    if (!state.debug_mode && state.nmi_int) {
+      throw trap_t(((reg_t)1 << get_isa().get_max_xlen()) - 1 - NMI_INTERRUPT_NUM);
+    }
+
+    take_interrupt(state.mip->read() & state.mie->read());
+  }
+
   void take_interrupt(reg_t mask); // take first enabled interrupt in mask
   void take_trap(trap_t& t, reg_t epc); // take an exception
   void take_trigger_action(triggers::action_t action, reg_t breakpoint_tval, reg_t epc, bool virt);

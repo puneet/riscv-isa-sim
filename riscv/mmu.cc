@@ -52,6 +52,23 @@ void throw_access_exception(bool virt, reg_t addr, access_type type)
   }
 }
 
+// len is the number of bytes being loaded
+reg_t mmu_t::virt_to_phys(reg_t addr, reg_t len, xlate_flags_t xlate_flags) {
+  reg_t vpn = addr >> PGSHIFT;
+  bool aligned = (addr & (len - 1)) == 0;
+  bool tlb_hit = tlb_load_tag[vpn % TLB_ENTRIES] == vpn;
+
+  if (likely(!xlate_flags.is_special_access() && aligned && tlb_hit)) {
+    return tlb_data[vpn % TLB_ENTRIES].target_offset + addr;
+  } else {
+    // load_slow_path(addr, sizeof(T), (uint8_t*)&res, xlate_flags);
+    auto access_info = generate_access_info(addr, LOAD, xlate_flags);
+    reg_t transformed_addr = access_info.transformed_vaddr;
+    assert ((transformed_addr & (len - 1)) == 0);
+    return translate(access_info, len);
+  }
+}
+
 reg_t mmu_t::translate(mem_access_info_t access_info, reg_t len)
 {
   reg_t addr = access_info.transformed_vaddr;

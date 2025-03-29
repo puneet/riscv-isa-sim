@@ -103,6 +103,10 @@ public:
   mmu_t(simif_t* sim, endianness_t endianness, processor_t* proc, reg_t cache_blocksz);
   ~mmu_t();
 
+  // Cosim
+  // len is the number of bytes being loaded
+  reg_t virt_to_phys(reg_t addr, bool load=true, reg_t len = 1, xlate_flags_t xlate_flags = {});
+
   template<typename T>
   T ALWAYS_INLINE load(reg_t addr, xlate_flags_t xlate_flags = {}) {
     target_endian<T> res;

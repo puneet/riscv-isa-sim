@@ -615,6 +615,16 @@ void processor_t::disasm(insn_t insn)
   }
 }
 
+// Cosim
+void processor_t::disable_csr(int which, bool val)
+{
+  auto search = state.csrmap.find(which);
+  if (search != state.csrmap.end()) {
+    search->second->disable(val);
+    return;
+  }
+}
+
 void processor_t::put_csr(int which, reg_t val)
 {
   val = zext_xlen(val);

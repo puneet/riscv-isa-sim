@@ -18,6 +18,9 @@
 #include "../fesvr/memif.h"
 #include "vector_unit.h"
 
+// Cosim
+#include <utility>		// for std::pair
+
 #define FIRST_HPMCOUNTER 3
 #define N_HPMCOUNTERS 29
 
@@ -64,8 +67,11 @@ struct insn_desc_t
   static const insn_desc_t illegal_instruction;
 };
 
+// Cosim
 // regnum, data
-typedef std::map<reg_t, freg_t> commit_log_reg_t;
+// typedef std::map<reg_t, freg_t>  commit_log_reg_t;
+typedef std::vector<std::pair<reg_t, freg_t>> commit_log_reg_t;
+
 
 // addr, value, size
 typedef std::vector<std::tuple<reg_t, uint64_t, uint8_t>> commit_log_mem_t;

@@ -92,7 +92,7 @@ template<class T> T& vectorUnit_t::elt(reg_t vReg, reg_t n, bool UNUSED is_write
 #endif
 
   if (unlikely(p->get_log_commits_enabled() && is_write))
-    p->get_state()->log_reg_write[((vReg) << 4) | 2] = {0, 0};
+    p->get_state()->log_reg_write.push_back({((vReg) << 4) | 2, {0, 0}});
 
   T *regStart = (T*)((char*)reg_file + vReg * (VLEN >> 3));
   return regStart[n];
@@ -139,7 +139,7 @@ vectorUnit_t::elt_group(reg_t vReg, reg_t n, bool UNUSED is_write) {
   // Element groups per register groups
   for (reg_t vidx = reg_first; vidx <= reg_last; ++vidx) {
       if (unlikely(p->get_log_commits_enabled() && is_write)) {
-          p->get_state()->log_reg_write[(vidx << 4) | 2] = {0, 0};
+	 p->get_state()->log_reg_write.push_back({(vidx << 4) | 2, {0, 0}});
       }
   }
 

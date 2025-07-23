@@ -14,9 +14,10 @@ static void commit_log_reset(processor_t* p)
   p->get_state()->log_mem_write.clear();
 }
 
-static void commit_log_stash_pc(processor_t* p, reg_t pc)
+static void commit_log_stash_pc(processor_t* p, reg_t pc, insn_t insn)
 {
   p->get_state()->last_inst_pc = pc;
+  p->get_state()->last_insn = insn;
 }
 
 static void commit_log_stash_privilege(processor_t* p)
@@ -185,7 +186,7 @@ static inline reg_t execute_insn_logged(processor_t* p, reg_t pc, insn_fetch_t f
   } catch (wait_for_interrupt_t &t) {
       if (p->get_log_commits_enabled()) {
 	// Cosim Specific
-        commit_log_stash_pc(p, pc);
+        commit_log_stash_pc(p, pc, fetch.insn);
         commit_log_print_insn(p, pc, fetch.insn);
       }
       throw;
@@ -205,7 +206,7 @@ static inline reg_t execute_insn_logged(processor_t* p, reg_t pc, insn_fetch_t f
   }
 
   if (npc != PC_SERIALIZE_BEFORE) {
-    commit_log_stash_pc(p, pc);
+    commit_log_stash_pc(p, pc, fetch.insn);
   }
   
   p->update_histogram(pc);

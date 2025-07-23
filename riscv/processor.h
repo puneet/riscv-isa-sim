@@ -217,6 +217,7 @@ struct state_t
 
   // Cosim Specific
   reg_t last_inst_pc;
+  insn_t last_insn;
 
 private:
   void csr_init(processor_t* const proc, reg_t max_isa);

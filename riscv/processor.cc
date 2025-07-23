@@ -507,7 +507,7 @@ void processor_t::take_trap(trap_t& t, reg_t epc)
     const reg_t trap_handler_address = (state.mtvec->read() & ~(reg_t)1) + vector;
     // RNMI sources, the feature isn't very useful, so pick an invalid address.
     // RNMI exception vector is implementation-defined.  Since we don't model
-    const reg_t rnmi_trap_handler_address = 0;
+    const reg_t rnmi_trap_handler_address = trap_handler_address;
     const bool nmie = !(state.mnstatus && !get_field(state.mnstatus->read(), MNSTATUS_NMIE));
 
     reg_t s = state.mstatus->read();
@@ -524,6 +524,12 @@ void processor_t::take_trap(trap_t& t, reg_t epc)
 
     state.pc = !nmie ? rnmi_trap_handler_address : trap_handler_address;
     state.mepc->write(epc);
+    // if (t.cause() != 0) {
+    //   std::stringstream s; // first put everything in a string, later send it to output
+    //   s << "mcause: " << t.cause() << std::endl;
+    //   debug_output_log(&s);
+    // }
+      
     state.mcause->write(supv_double_trap ? CAUSE_DOUBLE_TRAP : t.cause());
     state.mtval->write(t.get_tval());
     state.mtval2->write(supv_double_trap ? t.cause() : t.get_tval2());

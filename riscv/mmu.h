@@ -104,8 +104,9 @@ public:
   ~mmu_t();
 
   // Cosim
-  // len is the number of bytes being loaded
-  reg_t virt_to_phys(reg_t addr, bool load=true, reg_t len = 1, xlate_flags_t xlate_flags = {});
+  reg_t load_paddr(reg_t addr);
+  reg_t store_paddr(reg_t addr);
+  reg_t insn_paddr(reg_t addr);
 
   template<typename T>
   T ALWAYS_INLINE load(reg_t addr, xlate_flags_t xlate_flags = {}) {

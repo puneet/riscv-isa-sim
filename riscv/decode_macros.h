@@ -256,7 +256,7 @@ static inline bool is_aligned(const unsigned val, const unsigned pos)
 /* Sentinel PC values to serialize simulator pipeline */
 
 // Cosim Specific
-#define PC_INVALID 1
+// #define PC_INVALID 1
 
 #define PC_SERIALIZE_BEFORE 3
 #define PC_SERIALIZE_AFTER 5

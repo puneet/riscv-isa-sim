@@ -128,6 +128,11 @@ void state_t::reset(processor_t* const proc, reg_t max_isa)
   last_inst_xlen = 0;
   last_inst_flen = 0;
 
+  // Cosim Specific
+  last_inst = 0;
+  last_inst_pc = 0;
+  last_inst_invalid = true;
+
   elp = elp_t::NO_LP_EXPECTED;
 
   critical_error = false;

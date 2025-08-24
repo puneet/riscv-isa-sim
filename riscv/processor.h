@@ -234,8 +234,9 @@ struct state_t
   bool critical_error;
 
   // Cosim Specific
+  bool last_inst_invalid;
   reg_t last_inst_pc;
-  insn_t last_insn;
+  insn_t last_inst;
 
 private:
   void csr_init(processor_t* const proc, reg_t max_isa);

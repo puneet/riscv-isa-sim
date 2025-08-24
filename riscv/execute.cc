@@ -17,7 +17,8 @@ static void commit_log_reset(processor_t* p)
 static void commit_log_stash_pc(processor_t* p, reg_t pc, insn_t insn)
 {
   p->get_state()->last_inst_pc = pc;
-  p->get_state()->last_insn = insn;
+  p->get_state()->last_inst = insn;
+  p->get_state()->last_inst_invalid = false;
 }
 
 static void commit_log_stash_privilege(processor_t* p)
@@ -225,7 +226,8 @@ void processor_t::step(size_t n)
 {
 
   // Cosim Specific
-  state.last_inst_pc = PC_INVALID;
+  // state.last_inst_pc = PC_INVALID;
+  state.last_inst_invalid = true;
   
   mmu_t* _mmu = mmu;
 

@@ -28,6 +28,7 @@ using device_factory_sargs_t = std::pair<const device_factory_t*, std::vector<st
 
 // this class encapsulates the processors and memory in a RISC-V machine.
 class sim_t : public htif_t, public simif_t
+	    , public cosim_t	// cosim specific
 {
 public:
   sim_t(const cfg_t *cfg, bool halted,

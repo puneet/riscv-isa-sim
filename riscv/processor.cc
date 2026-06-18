@@ -37,6 +37,7 @@ processor_t::processor_t(const char* isa_str, const char* priv_str,
 : debug(false), halt_request(HR_NONE), isa(isa_str, priv_str), cfg(cfg),
   sim(sim), id(id), xlen(isa.get_max_xlen()),
   histogram_enabled(false), log_commits_enabled(false),
+  cosim_enabled(false),		// cosim specific
   log_file(log_file), sout_(sout_.rdbuf()), halt_on_reset(halt_on_reset),
   check_triggers_icount(false),
   impl_table(256, false), extension_enable_table(isa.get_extension_table()),
@@ -158,6 +159,26 @@ void processor_t::enable_log_commits()
   log_commits_enabled = true;
   mmu->flush_tlb(); // the TLB caches this setting
   build_opcode_map();
+}
+
+// cosim specific
+void processor_t::enable_cosim()
+{
+  cosim_enabled = true;
+  mmu->flush_tlb(); // the TLB caches this setting
+  build_opcode_map();
+}
+
+// cosim specific
+void processor_t::disable_cosim()
+{
+  cosim_enabled = false;
+}
+
+// cosim specific
+bool processor_t::get_cosim_enabled() const
+{
+  return cosim_enabled;
 }
 
 void processor_t::reset()
@@ -643,16 +664,6 @@ void processor_t::disasm(insn_t insn)
   }
 }
 
-// Cosim
-void processor_t::disable_csr(int which, bool val)
-{
-  auto search = state.csrmap.find(which);
-  if (search != state.csrmap.end()) {
-    search->second->disable(val);
-    return;
-  }
-}
-
 void processor_t::put_csr(int which, reg_t val)
 {
   val = zext_xlen(val);
@@ -723,7 +734,8 @@ void processor_t::build_opcode_map()
   const size_t N = std::size(opcode_map);
 
   auto build_one = [&](const insn_desc_t& desc) {
-    auto func = desc.func(xlen, rve, log_commits_enabled);
+    auto func = desc.func(xlen, rve, log_commits_enabled
+			  || cosim_enabled); // cosim specific
     if (!zca && insn_length(desc.match) % 4)
       func = &::illegal_instruction;
 
@@ -882,5 +894,262 @@ void processor_t::trigger_updated(const std::vector<triggers::trigger_t *> &trig
     if (trigger->icount_check_needed()) {
       check_triggers_icount = true;
     }
+  }
+}
+
+// Set the debug request.
+//
+// When set to true the core will enter debug mode at the next step
+void processor_t::set_debug_req(bool debug_req) {
+  halt_request =
+    debug_req ? processor_t::HR_REGULAR : processor_t::HR_NONE;
+}
+
+// Set the value of mcycle.
+//
+// The co-simulation model doesn't alter the value of mcycle itself (other
+// than instructions that do a direct CSR write). mcycle should be set to the
+// correct value before any `step` call that may execute an instruction that
+// observes the value of mcycle.
+//
+// A full 64-bit value is provided setting both the mcycle and mcycleh CSRs.
+void processor_t::set_mcycle(uint64_t mcycle) {
+  get_state()->mcycle->write(mcycle + 1);
+}
+
+// Set the value of a CSR. This is used when it is needed to have direct
+// communication between DUT and Spike (e.g. Performance counters).
+void processor_t::set_csr(const int csr_num, const regX_t new_val) {
+  put_csr(csr_num, new_val);
+}
+
+
+// Additional interface functions -- not defined/used in Ibex
+regX_t processor_t::get_gpr(uint32_t gpr_id) {
+  assert(gpr_id < NXPR);
+
+  state_t *hart_state = get_state();
+  assert (hart_state);
+
+  return hart_state->XPR[gpr_id];
+}
+
+void processor_t::set_gpr(uint32_t gpr_id, regX_t new_gpr_value) {
+  assert(gpr_id < NXPR);
+
+  state_t *hart_state = get_state();
+
+  hart_state->XPR.write(gpr_id, new_gpr_value);
+}
+
+const uint64_t* processor_t::get_fpr(uint32_t fpr_id) {
+  assert(fpr_id < NFPR);
+  return get_state()->FPR[fpr_id].v;
+}
+
+void processor_t::set_fpr(uint32_t fpr_id, uint64_t* val) {
+  assert(fpr_id < NFPR);
+
+  state_t *hart_state = get_state();
+
+  freg_t new_val;
+  new_val.v[0] = val[0];
+  new_val.v[1] = val[1];
+  
+  hart_state->FPR.write(fpr_id, new_val);
+}
+
+regX_t processor_t::get_PC() {
+  state_t *hart_state = get_state();
+  regX_t pc = hart_state->pc;
+  if (sizeof(regX_t) == 4) pc &= 0xffffffff;
+  return pc;
+}
+
+regX_t processor_t::get_last_PC() {
+  state_t *hart_state = get_state();
+
+  regX_t last_pc = hart_state->last_inst_pc;
+  // if (last_pc == PC_INVALID) assert (false);
+
+  if (sizeof(regX_t) == 4) last_pc &= 0xffffffff; // mask out the uppper 32 bits
+  return last_pc;
+}
+
+void processor_t::set_PC(regX_t new_pc_value) {
+  state_t *hart_state = get_state();
+  hart_state->pc = new_pc_value;
+}
+
+regX_t processor_t::get_inst(regX_t pc) {
+  return get_mmu()->load_insn(pc).insn.bits();
+}
+
+regX_t processor_t::get_last_inst() {
+  state_t *hart_state = get_state();
+  assert (hart_state->last_inst_invalid == false);
+  return hart_state->last_inst.bits();
+}
+
+// get_csr is already defined in processor.h
+regX_t processor_t::get_csr_alt(uint32_t csr_id) {
+  return get_csr(csr_id);
+}
+
+size_t processor_t::get_mem_load_count() {
+  return get_state()->log_mem_read.size();
+}
+
+mem_log_t processor_t::get_mem_load(size_t index) {
+  mem_log_t log;
+  log.addr = std::get<0>(get_state()->log_mem_read[index]);
+  log.val = std::get<1>(get_state()->log_mem_read[index]);
+  log.size = std::get<2>(get_state()->log_mem_read[index]);
+  return log;
+}
+
+size_t processor_t::get_mem_store_count() {
+  return get_state()->log_mem_write.size();
+}
+
+mem_log_t processor_t::get_mem_store(size_t index) {
+  mem_log_t log;
+  log.addr = std::get<0>(get_state()->log_mem_write[index]);
+  log.val = std::get<1>(get_state()->log_mem_write[index]);
+  log.size = std::get<2>(get_state()->log_mem_write[index]);
+  return log;
+}
+
+regX_t processor_t::load_paddr(regX_t addr) {
+  try {
+    return get_mmu()->load_paddr(addr);
+  }
+  catch(...) {
+    return 0;
+  }
+}
+
+regX_t processor_t::store_paddr(regX_t addr) {
+  try {
+    return get_mmu()->store_paddr(addr);
+  }
+  catch(...) {
+    return 0;
+  }
+}
+
+regX_t processor_t::insn_paddr(regX_t addr) {
+  try {
+    return get_mmu()->insn_paddr(addr);
+  }
+  catch(...) {
+    return 0;
+  }
+}
+
+// Step the co-simulator, checking register write and PC of executed
+// instruction match the supplied values. `write_reg` gives the index of the
+// written register along with `write_reg_data` which provides the data. A
+// `write_reg` of 0 indicates no register write occurred.
+//
+// `sync_trap` is set to true when the instruction caused a synchronous trap.
+// In this case the instruction doesn't retire so no register write occurs (so
+// `write_reg` must be 0).
+//
+// Returns false if there are any errors; use `get_errors` to obtain details
+// virtual bool step(uint32_t write_reg, regX_t write_reg_data, regX_t pc,
+//                   bool sync_trap, bool suppress_reg_write) = 0;
+bool processor_t::single_step()  {
+  uint64_t pc = get_state()->pc;
+
+  bool pending_sync_exception = false;
+  step(1);
+
+  
+  if (get_state()->last_inst_invalid) {
+    // std::cerr << "PC_INVALID: checking for debug mode" << std::endl;
+    if (!(get_state()->mcause->read() & 0x8000000000000000L) ||
+        get_state()->debug_mode) {  // (Async-Traps are disabled in debug mode)
+      // Spike encountered a synchronous trap
+      // std::cerr << "PC_INVALID: mcause:" << get_state()->mcause->read() << " debug_mode: " << get_state()
+      // 	->debug_mode << std::endl;
+      step(1);
+      if (get_state()->last_inst_invalid) {
+	// std::cerr << "PC_INVALID: pending_sync_exception" << std::endl;
+        // If we see PC_INVALID here, the first instr of the ISR must cause an
+        // exception, as interrupts are now disabled.
+        pending_sync_exception = true;
+      }
+    }
+    else {
+      // Spike encountered an asynchronous trap.
+
+      // Step to the first instruction of the ISR.
+      // initial_spike_pc = (get_state()->pc & 0xffffffff);
+      std::cerr << "PC_INVALID: single stepping once more" << std::endl;
+      step(1);
+
+      if (get_state()->last_inst_invalid) {
+        // If we see PC_INVALID here, the first instr of the ISR must cause an
+        // exception, as interrupts are now disabled.
+        pending_sync_exception = true;
+      }
+    }
+
+    // // If spike has advanced to be at a synchronous trap, now check that it
+    // // matches the reported dut behaviour.
+    // if (pending_sync_exception) {
+    //   if (!sync_trap) {
+    //     std::stringstream err_str;
+    //     err_str << "Synchronous trap was expected at ISS PC: "
+    //             << std::hex << get_state()->pc
+    //             << " but the DUT didn't report one at PC " << pc;
+    //     errors.emplace_back(err_str.str());
+    //     // return false;
+    //   }
+
+    // if (!check_sync_trap(write_reg, pc, initial_spike_pc)) {
+    //   return false;
+    // }
+
+    // // handle_cpuctrl_exception_entry();
+
+    // // This is all the checking possible when consider a
+    // // synchronously-trapping instruction that never retired.
+    // return true;
+  }
+  return pending_sync_exception;
+}
+
+uint32_t processor_t::get_flen_alt() {
+  return get_flen();
+}
+
+uint32_t processor_t::get_vlen() {
+  return VU.get_vlen();
+}
+
+uint32_t processor_t::get_elen() {
+  return VU.get_elen();
+}
+
+int processor_t::get_priv_mode() {
+  return get_state()->prv;
+}
+
+size_t processor_t::get_reg_change_count() {
+  return get_state()->log_reg_write.size();
+}
+
+reg_change_t processor_t::get_reg_change(size_t index) {
+  return get_state()->log_reg_write[index];
+}
+
+void processor_t::disable_csr(uint which, bool val)
+{
+  auto search = state.csrmap.find(which);
+  if (search != state.csrmap.end()) {
+    search->second->disable(val);
+    return;
   }
 }

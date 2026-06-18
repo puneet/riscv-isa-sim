@@ -170,7 +170,8 @@ static inline reg_t execute_insn_fast(processor_t* p, reg_t pc, insn_fetch_t fet
 }
 static inline reg_t execute_insn_logged(processor_t* p, reg_t pc, insn_fetch_t fetch)
 {
-  if (p->get_log_commits_enabled()) {
+  if (p->get_log_commits_enabled() ||
+      p->get_cosim_enabled()) {	// cosim specific
     commit_log_reset(p);
     commit_log_stash_privilege(p);
   }
@@ -214,6 +215,7 @@ static inline reg_t execute_insn_logged(processor_t* p, reg_t pc, insn_fetch_t f
 bool processor_t::slow_path() const
 {
   return debug || state.single_step != state.STEP_NONE || state.debug_mode ||
+         cosim_enabled ||	// cosim specific
          log_commits_enabled || histogram_enabled || is_waiting_for_interrupt() || check_triggers_icount;
 }
 

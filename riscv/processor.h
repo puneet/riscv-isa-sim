@@ -2,6 +2,7 @@
 #ifndef _RISCV_PROCESSOR_H
 #define _RISCV_PROCESSOR_H
 
+#include "cosim.h"
 #include "decode.h"
 #include "trap.h"
 #include "abstract_device.h"
@@ -247,7 +248,8 @@ private:
 };
 
 // this class represents one processor in a RISC-V machine.
-class processor_t : public abstract_device_t
+class processor_t : public abstract_device_t,
+		    public core_t // cosim specific
 {
 public:
   processor_t(const char* isa_str, const char* priv_str,
@@ -263,10 +265,11 @@ public:
   void set_histogram(bool value);
   void enable_log_commits();
   bool get_log_commits_enabled() const { return log_commits_enabled; }
+  void enable_cosim();		  // cosim specific
+  void disable_cosim();		  // cosim specific
+  bool get_cosim_enabled() const; // cosim specific
   void reset();
   void step(size_t n); // run for n cycles
-  // Cosim
-  void disable_csr(int which, bool val);
   void put_csr(int which, reg_t val);
   uint32_t get_id() const { return id; }
   reg_t get_csr(int which, insn_t insn, bool write, bool peek = 0);
@@ -401,6 +404,7 @@ private:
   unsigned max_vaddr_bits;
   bool histogram_enabled;
   bool log_commits_enabled;
+  bool cosim_enabled;		// cosim specific
   FILE *log_file;
   std::ostream sout_; // needed for socket command interface -s, also used for -d and -l, but not for --log
   bool halt_on_reset;
@@ -462,6 +466,76 @@ public:
 
   unsigned geilen;
   imsic_t_p imsic;
+
+  // Cosim Specific
+
+  // Set the debug request.
+  //
+  // When set to true the core will enter debug mode at the next step
+  void set_debug_req(bool debug_req); // core_t
+
+  // Set the value of mcycle.
+  //
+  // The co-simulation model doesn't alter the value of mcycle itself (other
+  // than instructions that do a direct CSR write). mcycle should be set to the
+  // correct value before any `step` call that may execute an instruction that
+  // observes the value of mcycle.
+  //
+  // A full 64-bit value is provided setting both the mcycle and mcycleh CSRs.
+  void set_mcycle(uint64_t mcycle); // core_t
+
+  // Set the value of a CSR. This is used when it is needed to have direct
+  // communication between DUT and Spike (e.g. Performance counters).
+  void set_csr(const int csr_num, const regX_t new_val); // core_t
+
+  // Additional interface functions -- not defined/used in Ibex
+  regX_t get_gpr(uint32_t gpr_id); // core_t
+  void set_gpr(uint32_t gpr_id, regX_t new_gpr_value); // core_t
+  const uint64_t* get_fpr(uint32_t fpr_id); // core_t
+  void set_fpr(uint32_t fpr_id, uint64_t* val); // core_t
+  regX_t get_PC(); // core_t
+  regX_t get_last_PC(); // core_t
+  void set_PC(regX_t new_pc_value); // core_t
+  regX_t get_inst(regX_t pc); // core_t
+  regX_t get_last_inst(); // core_t
+  regX_t get_csr_alt(uint32_t csr_id); // core_t
+
+
+  size_t get_mem_load_count(); // core_t
+  mem_log_t get_mem_load(size_t index); // core_t
+    
+  size_t get_mem_store_count(); // core_t
+  mem_log_t get_mem_store(size_t index); // core_t
+    
+  regX_t load_paddr(regX_t addr); // core_t
+  regX_t store_paddr(regX_t addr); // core_t
+  regX_t insn_paddr(regX_t addr);  // core_t
+
+  // Step the co-simulator, checking register write and PC of executed
+  // instruction match the supplied values. `write_reg` gives the index of the
+  // written register along with `write_reg_data` which provides the data. A
+  // `write_reg` of 0 indicates no register write occurred.
+  //
+  // `sync_trap` is set to true when the instruction caused a synchronous trap.
+  // In this case the instruction doesn't retire so no register write occurs (so
+  // `write_reg` must be 0).
+  //
+  // Returns false if there are any errors; use `get_errors` to obtain details
+  // bool step(uint32_t write_reg, regX_t write_reg_data, regX_t pc,
+  //                   bool sync_trap, bool suppress_reg_write);
+  bool single_step(); // core_t
+
+  uint32_t get_flen_alt(); // core_t
+  uint32_t get_vlen(); // core_t
+  uint32_t get_elen(); // core_t
+
+  int get_priv_mode(); // core_t
+
+  size_t get_reg_change_count(); // core_t
+  reg_change_t get_reg_change(size_t index); // core_t
+  
+  void disable_csr(uint csr_id, bool disable=true); // core_t
+  
 };
 
 #endif

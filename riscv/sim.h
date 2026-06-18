@@ -177,6 +177,28 @@ public:
   // enumerate processors, which segfaults if procs hasn't been initialized
   // yet.
   debug_module_t debug_module;
+
+
+  // Cosim Specific
+public:
+  core_t* get_hart(size_t i);
+
+  void add_memory(regX_t base_addr, size_t size); // cosim_t
+
+  // Write bytes to co-simulator memory.
+  //
+  // returns false if write fails (e.g. because no memory exists at the bytes
+  // being written).
+  bool backdoor_write_mem(regX_t addr, size_t len,
+			  const uint8_t *data_in); // cosim_t
+
+  // Read bytes from co-simulator memory.
+  //
+  // returns false if read fails (e.g. because no memory exists at the bytes
+  // being read).
+  bool backdoor_read_mem(regX_t addr, size_t len,
+			 uint8_t *data_out); // cosim_t
+
 };
 
 extern volatile bool ctrlc_pressed;

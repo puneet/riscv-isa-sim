@@ -22,6 +22,7 @@ riscv_install_hdrs = \
 	cachesim.h \
 	cfg.h \
 	common.h \
+	cosim.h \
 	csrs.h \
 	decode_macros.h \
 	debug_defines.h \
@@ -55,6 +56,7 @@ riscv_precompiled_hdrs = \
 	insn_template.h \
 
 riscv_srcs = \
+	cosim.cc \
 	processor.cc \
 	execute.cc \
 	dts.cc \

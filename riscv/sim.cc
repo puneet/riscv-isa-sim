@@ -569,3 +569,35 @@ void sim_t::proc_reset(unsigned id)
     }
   }
 }
+
+// Cosim Specific
+// Add a memory to the co-simulator environment.
+//
+// Use `backdoor_write_mem`/`backdoor_read_mem` to access it from the
+// simulation environment.
+void sim_t::add_memory(regX_t base_addr, size_t size) {
+  auto new_mem = new mem_t(size);
+  mems.emplace_back(base_addr, new_mem);
+  bus.add_device(base_addr, new_mem);
+}
+
+// Write bytes to co-simulator memory.
+//
+// returns false if write fails (e.g. because no memory exists at the bytes
+// being written).
+bool sim_t::backdoor_write_mem(regX_t addr, size_t len,
+			       const uint8_t *data_in) {
+  return bus.store(addr, len, data_in);
+}
+
+// Read bytes from co-simulator memory.
+//
+// returns false if read fails (e.g. because no memory exists at the bytes
+// being read).
+bool sim_t::backdoor_read_mem(regX_t addr, size_t len,
+			      uint8_t *data_out) {
+  return bus.load(addr, len, data_out);
+}
+
+
+core_t* sim_t::get_hart(size_t i) { return procs.at(i); }
